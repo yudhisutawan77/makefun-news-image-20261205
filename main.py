@@ -311,46 +311,47 @@ forecasts labelled.
 """
 
 
-# ------------------------------------------------------------ output resolver
-def resolve_entry_path():
-    """ENTRY_OUT (file or dir) -> MAKEFUN_OUTPUT_DIR -> /output/entry.txt
-    -> cwd (last resort)."""
-    cand = os.environ.get("ENTRY_OUT")
-    if cand:
-        if os.path.isdir(cand) or cand.endswith(os.sep):
-            return os.path.join(cand, "entry.txt")
-        return cand
-    cand = os.environ.get("MAKEFUN_OUTPUT_DIR")
-    if cand:
-        return os.path.join(cand, "entry.txt")
+# ------------------------------------------------------- where entry.png goes
+def pick_png_target():
+    """Return the exact file path the front-page PNG must be written to.
+
+    The gate reads one file, entry.png, so every branch below resolves to
+    that filename -- never to a sibling text file or a dated filename.
+    Priority order:
+      1. ENTRY_OUT -- a directory (or trailing separator) means
+         <dir>/entry.png; anything else is taken verbatim as the PNG
+         file path (e.g. /tmp/x/entry.png).
+      2. MAKEFUN_OUTPUT_DIR -- <dir>/entry.png.
+      3. /output/entry.png when /output exists.
+      4. ./entry.png in the current directory (last resort).
+    """
+    raw = os.environ.get("ENTRY_OUT")
+    if raw:
+        if os.path.isdir(raw) or raw.endswith(os.sep):
+            return os.path.join(raw, "entry.png")
+        return raw
+    outdir = os.environ.get("MAKEFUN_OUTPUT_DIR")
+    if outdir:
+        return os.path.join(outdir, "entry.png")
     if os.path.isdir("/output"):
-        return "/output/entry.txt"
-    return os.path.join(os.getcwd(), "entry.txt")
-
-
-def resolve_png_path(entry_path):
-    """PNG sits next to the entry text file."""
-    d = os.path.dirname(os.path.abspath(entry_path))
-    return os.path.join(d, "front-page-20261205.png")
+        return "/output/entry.png"
+    return os.path.join(os.getcwd(), "entry.png")
 
 
 def main():
-    p = Page()
-    draw_masthead(p)
-    y = draw_lead(p)
-    y = draw_stories(p, y)
-    draw_footer(p, y)
-    data = png_bytes(p)
-    entry_path = resolve_entry_path()
-    png_path = resolve_png_path(entry_path)
-    os.makedirs(os.path.dirname(os.path.abspath(entry_path)) or ".",
-                exist_ok=True)
-    with open(png_path, "wb") as f:
-        f.write(data)
-    with open(entry_path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(ENTRY_TEXT)
-    sys.stdout.write("wrote %s (%d bytes)\n" % (png_path, len(data)))
-    sys.stdout.write("wrote %s (%d bytes)\n" % (entry_path, len(ENTRY_TEXT)))
+    sheet = Page()
+    draw_masthead(sheet)
+    cursor = draw_lead(sheet)
+    cursor = draw_stories(sheet, cursor)
+    draw_footer(sheet, cursor)
+    blob = png_bytes(sheet)
+    target = pick_png_target()
+    parent = os.path.dirname(os.path.abspath(target))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(target, "wb") as fh:
+        fh.write(blob)
+    sys.stdout.write("wrote %s (%d bytes)\n" % (target, len(blob)))
     return 0
 
 
